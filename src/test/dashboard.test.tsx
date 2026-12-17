@@ -7,7 +7,7 @@ import { __resetMassaForTests, loadMassa, resolveActive, saveMassaConfig, submit
 import { syncPending } from '../core/sync';
 import { sheetScript } from '../core/sheetScript';
 import {
-  countToday, dashboardHasPassword, dashToCsv, DashError, fetchDashboard, filterRows, parseSheet, parseSheetDate, setDashboardPassword, totalsByDay, totalsByQuestion,
+  countToday, dashboardHasPassword, dashToCsv, DashError, deletePeriod, fetchDashboard, filterRows, parseSheet, parseSheetDate, setDashboardPassword, totalsByDay, totalsByQuestion,
 } from '../core/dashboard';
 import type { MassaDraftAnswers, MassaSyncConfig } from '../core/types';
 
@@ -35,6 +35,7 @@ function fakeGoogle(token = SYNC.token) {
         vs.forEach((line, i) => line.forEach((v, j) => ((cells[r - 1 + i] ??= [])[c - 1 + j] = String(v))));
         return api;
       },
+      getDisplayValues: () => api.getValues(),
       getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => cells[r - 1 + i]?.[c - 1 + j] ?? '')),
     };
     return api;
@@ -45,6 +46,7 @@ function fakeGoogle(token = SYNC.token) {
     getLastColumn: () => width(),
     appendRow: (line: unknown[]) => void cells.push(line.map(String)),
     setFrozenRows: () => {},
+    deleteRows: (r: number, n: number) => void cells.splice(r - 1, n),
     getRange: range,
     getDataRange: () => ({ getDisplayValues: () => cells.map((l) => Array.from({ length: width() }, (_, j) => l[j] ?? '')) }),
   };
@@ -115,7 +117,7 @@ describe('script da planilha: senha do dashboard', () => {
   it('sem senha definida ninguém lê; a primeira senha exige a senha de envio e nunca pode ser o PIN padrão', () => {
     const g = fakeGoogle();
     expect(g.post({ acao: 'painel', senha: PIN })).toEqual({ ok: false, erro: 'sem_senha' });
-    expect(g.post({ acao: 'estado', token: SYNC.token })).toEqual({ ok: true, temSenha: false, versao: 2 });
+    expect(g.post({ acao: 'estado', token: SYNC.token })).toEqual({ ok: true, temSenha: false, versao: 3 });
     expect(g.post({ acao: 'estado', token: 'errada' })).toEqual({ ok: false, erro: 'senha' });
     expect(g.post({ acao: 'definirSenha', token: 'errada', nova: PIN })).toEqual({ ok: false, erro: 'senha' });
     expect(g.post({ acao: 'definirSenha', token: SYNC.token, nova: '1234' })).toEqual({ ok: false, erro: 'senha_padrao' });
@@ -156,7 +158,7 @@ describe('script da planilha: senha do dashboard', () => {
     expect(g.post({ token: 'errada', rows: [] })).toEqual({ ok: false, erro: 'senha' });
     expect(g.post({ token: SYNC.token, rows: [] })).toEqual({ ok: true, salvos: [] });
     expect(JSON.parse(g.script.doPost({ postData: { contents: 'não é json' } }).text)).toEqual({ ok: false, erro: 'formato' });
-    expect(JSON.parse(g.script.doGet().text)).toEqual({ ok: true, app: 'Pesquisa Massa FM', versao: 2 });
+    expect(JSON.parse(g.script.doGet().text)).toEqual({ ok: true, app: 'Pesquisa Massa FM', versao: 3 });
   });
 });
 
@@ -397,5 +399,124 @@ describe('painel: a senha do dashboard é o PIN do painel', () => {
     expect(await screen.findByText(/a senha do dashboard não mudou \(sem internet\)/)).toBeInTheDocument();
     expect(await verifyPin('777777')).toBe(true);
     expect(g.post({ acao: 'painel', senha: PIN }).ok).toBe(true);
+  });
+});
+
+describe('dashboard: excluir um período', () => {
+  const HEAD = ['id', 'data_hora', 'evento', 'pesquisa', 'telefone', 'aceita_comunicacoes', 'versao_consentimento', 'totem', 'recebido_em', 'Estilo'];
+  const line = (id: string, when: string) => [id, when, 'Expo', 'P1', '(45) 99911-0001', 'sim', 'v1', 'T1', '', 'Rock'];
+  /** Planilha com dias misturados (fora de ordem, como chegam de vários totens). */
+  function filled() {
+    const g = fakeGoogle();
+    g.cells.push(HEAD, line('a', '14/12/2026, 09:00:00'), line('b', '15/12/2026, 00:00:00'), line('c', '16/12/2026, 23:59:59'), line('d', '17/12/2026, 08:00:00'),
+      line('e', '15/12/2026, 12:00:00'), line('f', 'sem data'), line('g', '5/1/2027, 10:00:00'));
+    g.post({ acao: 'definirSenha', token: SYNC.token, nova: PIN });
+    return g;
+  }
+  const ids = (g: ReturnType<typeof fakeGoogle>) => g.cells.slice(1).map((l) => l[0]);
+  const todayIso = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  it('o script apaga só as linhas do período (dias inteiros, inclusive) e exige a senha do painel', () => {
+    const g = filled();
+    expect(g.post({ acao: 'excluirPeriodo', senha: '000000', de: '2026-12-15', ate: '2026-12-16' })).toEqual({ ok: false, erro: 'senha_painel' });
+    expect(g.post({ acao: 'excluirPeriodo', token: SYNC.token, de: '2026-12-15', ate: '2026-12-16' })).toEqual({ ok: false, erro: 'senha_painel' });
+    expect(g.post({ acao: 'excluirPeriodo', senha: PIN, de: '2026-12-16', ate: '2026-12-15' })).toEqual({ ok: false, erro: 'periodo' });
+    expect(g.post({ acao: 'excluirPeriodo', senha: PIN, de: '16/12/2026', ate: '' })).toEqual({ ok: false, erro: 'periodo' });
+    expect(ids(g)).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+
+    expect(g.post({ acao: 'excluirPeriodo', senha: PIN, de: '2026-12-15', ate: '2026-12-16' })).toEqual({ ok: true, excluidos: 3 });
+    expect(ids(g)).toEqual(['a', 'd', 'f', 'g']);
+    expect(g.cells[0]).toEqual(HEAD); // o cabeçalho nunca sai
+    expect(g.post({ acao: 'excluirPeriodo', senha: PIN, de: '2026-12-15', ate: '2026-12-16' })).toEqual({ ok: true, excluidos: 0 });
+    // Dia e mês com um dígito também são reconhecidos; linha sem data nunca é apagada.
+    expect(g.post({ acao: 'excluirPeriodo', senha: PIN, de: '2020-01-01', ate: '2030-12-31' })).toEqual({ ok: true, excluidos: 3 });
+    expect(ids(g)).toEqual(['f']);
+  });
+
+  it('senhas erradas na exclusão também contam para o bloqueio', () => {
+    const g = filled();
+    for (let i = 0; i < 5; i++) g.post({ acao: 'excluirPeriodo', senha: '111111', de: '2026-12-15', ate: '2026-12-16' });
+    expect(g.post({ acao: 'excluirPeriodo', senha: PIN, de: '2026-12-15', ate: '2026-12-16' })).toEqual({ ok: false, erro: 'bloqueado' });
+    expect(ids(g)).toHaveLength(7);
+  });
+
+  it('pelo app: devolve quantas saíram; período inválido e script antigo viram erro sem apagar nada', async () => {
+    const g = filled();
+    const code = (p: Promise<unknown>) => p.then(() => 'ok', (e) => (e as DashError).code);
+    expect(await code(deletePeriod(URL_OK, PIN, '2026-12-16', '2026-12-15'))).toBe('periodo');
+    expect(await code(deletePeriod(URL_OK, PIN, '', '2026-12-15'))).toBe('periodo');
+    expect(await code(deletePeriod(URL_OK, '000000', '2026-12-15', '2026-12-16'))).toBe('senha');
+    expect(await deletePeriod(URL_OK, PIN, '2026-12-17', '2026-12-17')).toBe(1);
+    expect(ids(g)).toEqual(['a', 'b', 'c', 'e', 'f', 'g']);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ok: false, erro: 'senha' }))));
+    expect(await code(deletePeriod(URL_OK, PIN, '2026-12-15', '2026-12-16'))).toBe('script_antigo');
+  });
+
+  it('na tela: mostra quantas serão excluídas, pede a senha de novo e só então apaga', async () => {
+    const g = fakeGoogle();
+    await seed();
+    g.post({ acao: 'definirSenha', token: SYNC.token, nova: PIN });
+    window.location.hash = '#/dashboard';
+    render(<App />);
+    await screen.findByText('Resultados da pesquisa');
+    fireEvent.change(screen.getByLabelText('Senha'), { target: { value: PIN } });
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+    await screen.findByText('Participantes (3)');
+
+    const start = screen.getByRole('button', { name: /Excluir período/ });
+    expect(start).toBeDisabled(); // sem datas, nada a excluir
+    fireEvent.change(screen.getByLabelText('Excluir de'), { target: { value: '2020-01-01' } });
+    fireEvent.change(screen.getByLabelText('Excluir até'), { target: { value: '2020-01-31' } });
+    expect(screen.getByTestId('delete-count')).toHaveTextContent('Nenhuma participação de 01/01/2020 a 31/01/2020.');
+    expect(start).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('Excluir de'), { target: { value: todayIso() } });
+    fireEvent.change(screen.getByLabelText('Excluir até'), { target: { value: todayIso() } });
+    expect(screen.getByTestId('delete-count')).toHaveTextContent(/^3 participações do dia /);
+    fireEvent.click(screen.getByRole('button', { name: /Excluir período/ }));
+    // Nada foi apagado ainda: falta a senha.
+    expect(g.cells).toHaveLength(4);
+    const confirm = screen.getByRole('button', { name: 'Confirmar exclusão' });
+    expect(confirm).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('Senha do dashboard'), { target: { value: '000000' } });
+    fireEvent.click(confirm);
+    expect(await screen.findByText('Senha incorreta.')).toBeInTheDocument();
+    expect(g.cells).toHaveLength(4);
+    expect(screen.getByText('Participantes (3)')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Senha do dashboard'), { target: { value: PIN } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar exclusão' }));
+    expect(await screen.findByText('3 participações excluídas da planilha.')).toBeInTheDocument();
+    expect(g.cells).toHaveLength(1);
+    expect(await screen.findByText('A planilha ainda não recebeu nenhuma participação.')).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('99911');
+    // Os aparelhos mantêm a cópia local e não reenviam o que já foi confirmado.
+    expect((await syncPending(SYNC)).sent).toBe(0);
+    expect(g.cells).toHaveLength(1);
+  });
+
+  it('cancelar ou mudar as datas desiste da exclusão', async () => {
+    const g = fakeGoogle();
+    await seed();
+    g.post({ acao: 'definirSenha', token: SYNC.token, nova: PIN });
+    window.location.hash = '#/dashboard';
+    render(<App />);
+    await screen.findByText('Resultados da pesquisa');
+    fireEvent.change(screen.getByLabelText('Senha'), { target: { value: PIN } });
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+    await screen.findByText('Participantes (3)');
+    fireEvent.change(screen.getByLabelText('Excluir de'), { target: { value: todayIso() } });
+    fireEvent.change(screen.getByLabelText('Excluir até'), { target: { value: todayIso() } });
+    fireEvent.click(screen.getByRole('button', { name: /Excluir período/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByLabelText('Senha do dashboard')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Excluir período/ }));
+    fireEvent.change(screen.getByLabelText('Excluir até'), { target: { value: '2030-01-01' } });
+    expect(screen.queryByLabelText('Senha do dashboard')).not.toBeInTheDocument();
+    expect(g.cells).toHaveLength(4);
   });
 });

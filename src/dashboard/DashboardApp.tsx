@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, Download, Lock, LogOut, RefreshCw, Search, X } from 'lucide-react';
+import { BarChart3, Download, Lock, LogOut, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { useMassa } from '../core/store';
 import { useIdle } from '../hooks/useIdle';
 import { downloadText, timestampForFile } from '../services/files';
 import { Btn, Card, Field, Notice } from '../admin/ui';
 import { Credits } from '../admin/AboutPanel';
 import {
-  countToday, dashToCsv, DashError, fetchDashboard, filterRows, totalsByDay, totalsByQuestion,
-  type DashData, type DashFilter, type QuestionTotal,
+  countToday, dashToCsv, DashError, deletePeriod, fetchDashboard, filterRows, totalsByDay, totalsByQuestion,
+  type DashData, type DashFilter, type DashRow, type QuestionTotal,
 } from '../core/dashboard';
 
 const PAGE = 50;
@@ -150,6 +150,121 @@ function DaysChart({ days }: { days: { day: string; label: string; count: number
           </div>
         ))}
       </div>
+    </Card>
+  );
+}
+
+const brDate = (iso: string) => `${iso.slice(8)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+
+/**
+ * Exclusão de um período inteiro, direto na planilha. Só acontece depois de a pessoa
+ * digitar a senha de novo; quem confere é a planilha, não esta tela.
+ */
+function DeletePeriodCard({ url, rows, onDeleted }: { url: string; rows: readonly DashRow[]; onDeleted: () => Promise<void> }) {
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+
+  const valid = Boolean(from && to && from <= to);
+  const count = valid ? filterRows(rows, { from, to }).length : 0;
+  const period = valid ? (from === to ? `do dia ${brDate(from)}` : `de ${brDate(from)} a ${brDate(to)}`) : '';
+  const change = (set: (v: string) => void) => (v: string) => {
+    set(v);
+    setAsking(false);
+    setPassword('');
+    setMsg(null);
+  };
+
+  async function confirm() {
+    if (!password || busy) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const removed = await deletePeriod(url, password, from, to);
+      setAsking(false);
+      setFrom('');
+      setTo('');
+      setMsg({ tone: 'ok', text: removed === 1 ? '1 participação excluída da planilha.' : `${removed} participações excluídas da planilha.` });
+      await onDeleted();
+    } catch (err) {
+      setMsg({ tone: 'error', text: errorText(err) });
+    } finally {
+      setPassword('');
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card title="Excluir participações de um período">
+      <p className="-mt-2 mb-3 text-sm text-ink/80">
+        Apaga da planilha todas as participações feitas entre as duas datas, de todos os eventos. Use para limpar testes ou encerrar um período.
+      </p>
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Excluir de">
+          <input type="date" value={from} max={to || undefined} onChange={(e) => change(setFrom)(e.target.value)} />
+        </Field>
+        <Field label="Excluir até">
+          <input type="date" value={to} min={from || undefined} onChange={(e) => change(setTo)(e.target.value)} />
+        </Field>
+        {!asking && (
+          <Btn tone="danger" disabled={!valid || count === 0} onClick={() => { setMsg(null); setAsking(true); }}>
+            <Trash2 className="h-4 w-4" aria-hidden="true" /> Excluir período
+          </Btn>
+        )}
+      </div>
+      {from && to && from > to && <p className="mt-2 text-sm text-danger">A data inicial precisa ser anterior à final.</p>}
+      {valid && (
+        <p className="mt-3 text-sm font-semibold" data-testid="delete-count">
+          {count === 0 ? `Nenhuma participação ${period}.` : `${count} ${count === 1 ? 'participação' : 'participações'} ${period}.`}
+        </p>
+      )}
+      {asking && valid && (
+        <form
+          className="mt-4 grid max-w-md gap-3 rounded-xl border border-danger/50 bg-danger/10 p-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void confirm();
+          }}
+        >
+          <p className="text-sm">
+            <strong>
+              Excluir {count} {count === 1 ? 'participação' : 'participações'} {period}?
+            </strong>{' '}
+            As linhas saem da planilha e não voltam pelo dashboard. Para confirmar, digite a senha de novo.
+          </p>
+          <Field label="Senha do dashboard">
+            <input
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              autoFocus
+              value={password}
+              disabled={busy}
+              onChange={(e) => setPassword(e.target.value.replace(/\D/g, '').slice(0, 12))}
+            />
+          </Field>
+          <div className="flex flex-wrap gap-3">
+            <Btn tone="danger" type="submit" disabled={busy || !password}>
+              {busy ? 'Excluindo…' : 'Confirmar exclusão'}
+            </Btn>
+            <Btn disabled={busy} onClick={() => { setAsking(false); setPassword(''); }}>
+              Cancelar
+            </Btn>
+          </div>
+        </form>
+      )}
+      {msg && (
+        <div className="mt-3">
+          <Notice tone={msg.tone}>{msg.text}</Notice>
+        </div>
+      )}
+      <p className="mt-3 text-xs text-ink/60">
+        A exclusão vale para a planilha e para este dashboard. Cada totem continua com a própria cópia no aparelho (painel → Participantes e
+        resultados).
+      </p>
     </Card>
   );
 }
@@ -393,6 +508,8 @@ export default function DashboardApp() {
             )}
           </Card>
         )}
+
+        <DeletePeriodCard url={url} rows={rows} onDeleted={reload} />
 
         <p className="text-xs text-ink/60">
           Dados pessoais coletados com consentimento. Use os telefones só para a finalidade informada ao participante e trate os arquivos baixados como

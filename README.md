@@ -111,6 +111,10 @@ download em CSV. Tocar numa barra do gráfico filtra a lista por aquela resposta
 - O PIN é guardado por aparelho, e o dashboard tem uma senha só. Use o mesmo PIN em todos os totens; ao trocar o PIN
   num aparelho com internet, a senha do dashboard muda junto.
 - Cinco senhas erradas bloqueiam o dashboard por 15 minutos. Como o link é público, prefira um PIN de 6 dígitos ou mais.
+- **Excluir um período:** no fim da página, informe as duas datas; o dashboard mostra quantas participações serão
+  apagadas e pede a senha de novo antes de excluir as linhas da planilha (dias inteiros, de todos os eventos). Não dá
+  para desfazer pelo dashboard; o histórico de versões do Google Sheets ainda permite recuperar. Cada totem continua com
+  a própria cópia no aparelho.
 - Esqueceu a senha? No editor do Apps Script da planilha, execute a função `apagarSenhaDoPainel` e ative de novo.
 - Planilhas com o script anterior (só recebimento) precisam do script novo: copie em *Envio online*, cole no lugar do
   antigo e publique uma nova versão da implantação.
@@ -241,9 +245,9 @@ scripts/       verificação offline e geração de ícones
 
 ## Testes
 
-`npm test` roda 59 testes: máscara e validação de telefone, identidade e créditos (logotipos, links e faixa de cursos), fluxo completo
+`npm test` roda 64 testes: máscara e validação de telefone, identidade e créditos (logotipos, links e faixa de cursos), fluxo completo
 do participante, aceite obrigatório, telefone duplicado por evento, falha de gravação, inatividade, tipos de pergunta,
 filtros, totais, CSV, anonimização, PIN, as seções do painel e o envio online (fila, falta de internet, senha errada,
 reenvio sem duplicar) e o dashboard (o script da planilha roda de verdade sobre uma planilha simulada: senha, bloqueio,
-troca de PIN, leitura, busca, filtros e CSV). `npm run verify:offline` confere o pré-cache do Service
+troca de PIN, leitura, busca, filtros, CSV e exclusão por período). `npm run verify:offline` confere o pré-cache do Service
 Worker.

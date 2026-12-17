@@ -9,7 +9,7 @@
  * - O dashboard lê a planilha por aqui, com a senha do painel: ela é conferida
  *   pelo script (no Google), nunca pelo navegador, e fica guardada só como hash.
  */
-export const SCRIPT_VERSION = 2;
+export const SCRIPT_VERSION = 3;
 
 export function sheetScript(token: string): string {
   return `// Pesquisa Massa FM — recebe as participações do totem e grava nesta planilha.
@@ -31,6 +31,7 @@ function doPost(e) {
   }
   try {
     if (dados.acao === 'painel') return painel(dados);
+    if (dados.acao === 'excluirPeriodo') return excluirPeriodo(dados);
     if (dados.acao === 'definirSenha') return definirSenha(dados);
     if (dados.acao === 'estado') return estado(dados);
   } catch (erro) {
@@ -76,6 +77,54 @@ function painel(dados) {
   var aba = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ABA);
   var valores = aba && aba.getLastRow() > 0 ? aba.getDataRange().getDisplayValues() : [FIXAS];
   return resposta({ ok: true, cabecalho: valores[0], linhas: valores.slice(1) });
+}
+
+// Apaga da planilha as participações feitas entre dois dias (inclusive). Exige a senha do painel.
+// As datas chegam como AAAA-MM-DD e são comparadas com o dia escrito na coluna data_hora.
+function excluirPeriodo(dados) {
+  if (!temSenha()) return resposta({ ok: false, erro: 'sem_senha' });
+  if (bloqueado()) return resposta({ ok: false, erro: 'bloqueado' });
+  if (!senhaConfere(dados.senha)) {
+    falhou();
+    return resposta({ ok: false, erro: 'senha_painel' });
+  }
+  CacheService.getScriptCache().remove('falhas');
+  var de = String(dados.de || '');
+  var ate = String(dados.ate || '');
+  var formato = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+  if (!formato.test(de) || !formato.test(ate) || de > ate) return resposta({ ok: false, erro: 'periodo' });
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var aba = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ABA);
+    if (!aba || aba.getLastRow() < 2) return resposta({ ok: true, excluidos: 0 });
+    var coluna = aba.getRange(1, 1, 1, aba.getLastColumn()).getDisplayValues()[0].indexOf('data_hora') + 1;
+    if (!coluna) return resposta({ ok: false, erro: 'sem_coluna_data' });
+    var datas = aba.getRange(2, coluna, aba.getLastRow() - 1, 1).getDisplayValues();
+    var excluidos = 0;
+    var fim = -1; // última linha (índice em "datas") do bloco seguido que será apagado
+    for (var i = datas.length - 1; i >= -1; i--) {
+      var dentro = false;
+      if (i >= 0) {
+        var m = /^([0-9]{1,2})[/]([0-9]{1,2})[/]([0-9]{4})/.exec(String(datas[i][0]).trim());
+        if (m) {
+          var dia = m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+          dentro = dia >= de && dia <= ate;
+        }
+      }
+      if (dentro) {
+        if (fim === -1) fim = i;
+      } else if (fim !== -1) {
+        aba.deleteRows(i + 3, fim - i); // de baixo para cima: as linhas de cima não mudam de lugar
+        excluidos += fim - i;
+        fim = -1;
+      }
+    }
+    return resposta({ ok: true, excluidos: excluidos });
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // Define ou troca a senha do dashboard. A primeira vez exige a senha de envio (TOKEN);

@@ -32,7 +32,7 @@ export interface DashData {
   loadedAt: number;
 }
 
-export type DashErrorCode = 'senha' | 'bloqueado' | 'sem_senha' | 'senha_padrao' | 'script_antigo' | 'rede' | 'sem_planilha' | 'outro';
+export type DashErrorCode = 'periodo' | 'senha' | 'bloqueado' | 'sem_senha' | 'senha_padrao' | 'script_antigo' | 'rede' | 'sem_planilha' | 'outro';
 
 export class DashError extends Error {
   constructor(public code: DashErrorCode, message: string) {
@@ -41,6 +41,7 @@ export class DashError extends Error {
 }
 
 const MESSAGES: Record<DashErrorCode, string> = {
+  periodo: 'Período inválido: confira as duas datas.',
   senha: 'Senha incorreta.',
   bloqueado: 'Muitas senhas erradas. O acesso fica bloqueado por 15 minutos.',
   sem_senha: 'O dashboard ainda não tem senha. No painel administrativo do totem, abra "Dashboard" e ative o acesso.',
@@ -83,9 +84,11 @@ async function call(url: string, body: Record<string, unknown>): Promise<Record<
       throw fail('sem_senha');
     case 'senha_padrao':
       throw fail('senha_padrao');
+    case 'periodo':
+      throw fail('periodo');
     case 'senha':
       // O script antigo só conhece a senha de envio e responde assim a qualquer pedido novo.
-      throw body.acao === 'painel' ? fail('script_antigo') : fail('outro', 'senha de envio diferente da que está no script');
+      throw body.acao === 'painel' || body.acao === 'excluirPeriodo' ? fail('script_antigo') : fail('outro', 'senha de envio diferente da que está no script');
     default:
       throw fail('outro', typeof data.erro === 'string' ? data.erro : undefined);
   }
@@ -133,6 +136,17 @@ export function parseSheet(header: unknown, lines: unknown): Pick<DashData, 'que
 export async function fetchDashboard(url: string, password: string): Promise<DashData> {
   const data = await call(url, { acao: 'painel', senha: password });
   return { ...parseSheet(data.cabecalho, data.linhas), loadedAt: Date.now() };
+}
+
+/**
+ * Apaga da planilha as participações feitas entre dois dias (AAAA-MM-DD, inclusive).
+ * A senha é conferida de novo pela planilha. Devolve quantas linhas foram apagadas.
+ */
+export async function deletePeriod(url: string, password: string, from: string, to: string): Promise<number> {
+  if (!from || !to || from > to) throw fail('periodo');
+  const data = await call(url, { acao: 'excluirPeriodo', senha: password, de: from, ate: to });
+  if (typeof data.excluidos !== 'number') throw fail('script_antigo');
+  return data.excluidos;
 }
 
 /** A planilha já tem senha de dashboard? (null = script antigo, sem dashboard) */
