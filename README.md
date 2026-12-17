@@ -31,7 +31,7 @@ No canto superior, o logotipo da Massa FM abre <https://massa.com.br/massa-fm-to
 Faculdade Donaduzzi abre <https://tampelini.github.io/cd-ia-donaduzzi/>. Os dois abrem em outra aba (no APK, no
 navegador do aparelho), sem fechar a pesquisa, e os links são editáveis no painel.
 
-## Dois layouts: Massa FM e Multi FM
+## Layouts: Massa FM, Multi FM ou outra marca
 
 O visual do totem é escolhido no painel, em *Totem, textos e consentimento → Layout do totem*:
 
@@ -40,7 +40,11 @@ O visual do totem é escolhido no painel, em *Totem, textos e consentimento → 
   `#02194B`, Laranja Energia `#FF4800`, Sea White `#D7F2FA`; Nunito nos títulos e Figtree na leitura). A Massa FM
   aparece num selo pequeno, que leva ao site da rádio.
 
-O rodapé da Faculdade Donaduzzi é o mesmo nos dois. Perguntas, participantes, envio online e dashboard não mudam. A
+- **Outra marca (enviar logotipo):** envie o logotipo, informe o nome e escolha três cores (fundo, botões e textos).
+  A Massa FM aparece no selo pequeno, como no layout Multi FM.
+
+A escolha é feita numa caixa de seleção, com prévia; o botão *Aplicar layout* salva na hora. O rodapé da Faculdade
+Donaduzzi é o mesmo em todos. Perguntas, participantes, envio online e dashboard não mudam. A
 escolha fica gravada em cada aparelho. No layout Multi FM, o título e o agradecimento de fábrica (que citam a Massa FM)
 dão lugar a "Participe da Pesquisa Multi FM" e ao slogan "A Multi é mais você!"; textos editados no painel valem sempre.
 Os logotipos da Multi (`public/assets/logo-multi-fm*.png`) foram recortados do PDF da marca aprovada, sem alteração de
@@ -260,7 +264,7 @@ scripts/       verificação offline e geração de ícones
 
 ## Testes
 
-`npm test` roda 70 testes: máscara e validação de telefone, identidade e créditos (logotipos, links e faixa de cursos), fluxo completo
+`npm test` roda 72 testes: máscara e validação de telefone, identidade e créditos (logotipos, links e faixa de cursos), fluxo completo
 do participante, aceite obrigatório, telefone duplicado por evento, falha de gravação, inatividade, tipos de pergunta,
 filtros, totais, CSV, anonimização, PIN, as seções do painel e o envio online (fila, falta de internet, senha errada,
 reenvio sem duplicar) e o dashboard (o script da planilha roda de verdade sobre uma planilha simulada: senha, bloqueio,

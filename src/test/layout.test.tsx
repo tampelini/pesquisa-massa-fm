@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import App from '../App';
 import { __resetDBForTests } from '../services/db';
 import { DEFAULT_MASSA_CONFIG, layoutTexts } from '../core/defaults';
+import { readableOn } from '../totem/MassaBrand';
 import { __resetMassaForTests, getMassaConfig, listParticipants, loadMassa, mergeMassaConfig, saveMassaConfig } from '../core/store';
 
 beforeEach(async () => {
@@ -106,12 +107,12 @@ describe('layout do totem', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Totem, textos e consentimento' }));
 
-    const group = screen.getByRole('radiogroup', { name: 'Layout do totem' });
-    const [massa, multi] = within(group).getAllByRole('radio');
-    expect(massa).toBeChecked();
-    expect(within(group).getByText('Massa FM (padrão)')).toBeInTheDocument();
-    fireEvent.click(multi);
-    expect(multi).toBeChecked();
+    const box = screen.getByLabelText(/Escolha o layout/) as HTMLSelectElement;
+    expect(box.value).toBe('massa');
+    expect(within(box).getAllByRole('option').map((o) => o.textContent)).toEqual(['Massa FM (padrão)', 'Multi FM', 'Outra marca (enviar logotipo)']);
+    fireEvent.change(box, { target: { value: 'multi' } });
+    expect(box.value).toBe('multi');
+    expect(screen.getByRole('img', { name: 'Prévia do layout Multi FM' })).toHaveAttribute('src', './assets/logo-multi-fm-horizontal.png');
     // Nada muda no totem antes de salvar.
     expect(getMassaConfig().layout).toBe('massa');
     fireEvent.click(screen.getByRole('button', { name: /Salvar/ }));
@@ -127,5 +128,54 @@ describe('layout do totem', () => {
     expect(getMassaConfig().layout).toBe('multi');
     await saveMassaConfig({ ...getMassaConfig(), layout: 'massa' });
     await waitFor(() => expect(document.querySelector('.massa-root')).toHaveAttribute('data-layout', 'massa'));
+  });
+
+  it('outra marca: logotipo enviado em destaque, cores escolhidas, Massa no selo e Faculdade no rodapé', async () => {
+    await useMulti({ layout: 'custom', custom: { name: 'Rádio Teste', logo: 'data:image/png;base64,BBBB', background: '#003322', accent: '#ffee00', text: '#ffffff' } });
+    await renderTotem();
+    const root = document.querySelector('.massa-root') as HTMLElement;
+    expect(root).toHaveAttribute('data-layout', 'custom');
+    expect(root.style.getPropertyValue('--m-bg')).toBe('#003322');
+    expect(root.style.getPropertyValue('--m-accent')).toBe('#ffee00');
+    // Botão claro recebe texto escuro, para continuar legível.
+    expect(root.style.getPropertyValue('--m-on-accent')).toBe('#14183a');
+    expect(screen.getByRole('img', { name: 'Rádio Teste' })).toHaveAttribute('src', 'data:image/png;base64,BBBB');
+    expect(screen.getByRole('heading', { name: 'Participe da Pesquisa Rádio Teste' })).toBeInTheDocument();
+    expect(document.title).toBe('Participe da Pesquisa Rádio Teste — Rádio Teste');
+    expect(within(screen.getByTestId('massa-secondary')).getByRole('img', { name: 'Massa FM Toledo 98.5' })).toBeInTheDocument();
+    expect(within(screen.getByTestId('massa-footer')).getByRole('img', { name: 'Faculdade Donaduzzi' })).toBeInTheDocument();
+    expect(readableOn('#02194b')).toBe('#ffffff');
+    expect(mergeMassaConfig({ layout: 'custom' }).custom).toEqual(DEFAULT_MASSA_CONFIG.custom);
+  });
+
+  it('painel: outra marca exige o logotipo; depois de enviar o arquivo, salva e o totem usa', async () => {
+    window.location.hash = '#/admin';
+    render(<App />);
+    await screen.findByText('Área administrativa');
+    fireEvent.change(screen.getByLabelText('PIN'), { target: { value: '1234' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Totem, textos e consentimento' }));
+
+    expect(screen.queryByTestId('custom-layout')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Escolha o layout/), { target: { value: 'custom' } });
+    const custom = screen.getByTestId('custom-layout');
+    fireEvent.click(screen.getByRole('button', { name: /Salvar/ }));
+    expect(await screen.findByText(/Envie o logotipo da outra marca ou escolha outro layout/)).toBeInTheDocument();
+    expect(getMassaConfig().layout).toBe('massa');
+
+    fireEvent.change(within(custom).getByLabelText(/Nome da marca/), { target: { value: ' Rádio Nova ' } });
+    fireEvent.change(within(custom).getByLabelText('Cor de fundo das telas'), { target: { value: '#112233' } });
+    const file = new File([new Uint8Array([137, 80, 78, 71])], 'logo.png', { type: 'image/png' });
+    fireEvent.change(within(custom).getByLabelText('Enviar Logotipo da outra marca'), { target: { files: [file] } });
+    await waitFor(() => expect(screen.getByRole('img', { name: 'Prévia do layout Rádio Nova' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar layout' }));
+    expect(await screen.findByText(/Layout salvo/)).toBeInTheDocument();
+    await waitFor(() => expect(getMassaConfig().layout).toBe('custom'));
+    expect(getMassaConfig().custom).toMatchObject({ name: 'Rádio Nova', background: '#112233' });
+    expect(getMassaConfig().custom.logo).toMatch(/^data:image\/png;base64,/);
+
+    fireEvent.click(screen.getByRole('button', { name: /Sair e voltar ao totem/ }));
+    await waitFor(() => expect(document.querySelector('.massa-root')).toHaveAttribute('data-layout', 'custom'));
+    expect(screen.getByTestId('custom-logo')).toHaveAttribute('alt', 'Rádio Nova');
   });
 });

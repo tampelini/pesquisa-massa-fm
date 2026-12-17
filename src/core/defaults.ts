@@ -70,6 +70,7 @@ export const MULTI_COLORS = { navy: '#02194B', orange: '#FF4800', seaWhite: '#D7
 
 export const DEFAULT_MASSA_CONFIG: MassaConfig = {
   layout: 'massa',
+  custom: { name: '', logo: '', background: '#14183a', accent: '#f7a819', text: '#ffffff' },
   activeEventId: 'evento-padrao',
   stationName: 'Massa FM Toledo 98.5',
   stationUrl: 'https://massa.com.br/massa-fm-toledo/',
@@ -116,10 +117,24 @@ export const DEFAULT_MASSA_CONFIG: MassaConfig = {
  * Textos das telas conforme o layout. No layout Multi FM, os textos de fábrica que
  * citam a Massa FM dão lugar aos da Multi; textos editados no painel valem sempre.
  */
-export function layoutTexts(config: Pick<MassaConfig, 'layout' | 'title' | 'thanksText'>): { title: string; thanksText: string } {
+export function layoutTexts(config: Pick<MassaConfig, 'layout' | 'title' | 'thanksText'> & { custom?: { name: string } }): { title: string; thanksText: string } {
+  if (config.layout === 'custom') {
+    const name = config.custom?.name.trim() ?? '';
+    return {
+      title: config.title === DEFAULT_MASSA_CONFIG.title ? (name ? `Participe da Pesquisa ${name}` : 'Participe da pesquisa') : config.title,
+      thanksText: config.thanksText === DEFAULT_MASSA_CONFIG.thanksText ? 'Sua opinião é muito importante.' : config.thanksText,
+    };
+  }
   if (config.layout !== 'multi') return { title: config.title, thanksText: config.thanksText };
   return {
     title: config.title === DEFAULT_MASSA_CONFIG.title ? 'Participe da Pesquisa Multi FM' : config.title,
     thanksText: config.thanksText === DEFAULT_MASSA_CONFIG.thanksText ? 'A Multi é mais você!' : config.thanksText,
   };
+}
+
+/** Nome da marca em destaque no layout escolhido (título da aba e textos alternativos). */
+export function layoutStationName(config: Pick<MassaConfig, 'layout' | 'stationName' | 'custom'>): string {
+  if (config.layout === 'multi') return MULTI_STATION_NAME;
+  if (config.layout === 'custom') return config.custom.name.trim() || config.stationName;
+  return config.stationName;
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Delete, Lock } from 'lucide-react';
 import { verifyPin } from '../services/pin';
 import { Credits } from './AboutPanel';
+import { applyUpdate, onUpdateAvailable } from '../services/pwa';
 
 const MAX_ATTEMPTS = 5;
 const LOCKOUT_MS = 60_000;
@@ -13,6 +14,9 @@ export function AdminGate({ onUnlock, onCancel }: { onUnlock: (pin: string) => v
   const [error, setError] = useState('');
   const [now, setNow] = useState(Date.now());
   const locked = now < lockedUntil;
+
+  // Versão nova do site pendente: entra aqui, antes do PIN, para o painel abrir já atualizado.
+  useEffect(() => onUpdateAvailable((available) => available && applyUpdate()), []);
 
   useEffect(() => {
     if (!locked) return;

@@ -6,8 +6,8 @@ import { openExternal } from '../services/externalLink';
 import { playSound, unlockAudio } from '../services/sound';
 import { applyUpdate, onUpdateAvailable } from '../services/pwa';
 import { QrCode } from '../components/QrCode';
-import { MassaBadge, MassaFooter, MassaLogo, massaThemeStyle, MultiLogo } from './MassaBrand';
-import { layoutTexts, MULTI_STATION_NAME } from '../core/defaults';
+import { HeroLogo, MassaBadge, MassaFooter, MassaLogo, massaThemeStyle } from './MassaBrand';
+import { layoutStationName, layoutTexts } from '../core/defaults';
 import { DuplicatePhoneError, phoneAlreadyInEvent, resolveActive, submitParticipation, useMassa } from '../core/store';
 import { isAnswered, isWebUrl, maskPhone, missingRequired, phoneError } from '../core/validation';
 import { syncPending } from '../core/sync';
@@ -142,7 +142,9 @@ function Burst() {
 export function MassaApp() {
   const massa = useMassa();
   const { config } = massa;
-  const multi = config.layout === 'multi';
+  // Nos layouts alternativos, a Massa FM aparece num selo pequeno.
+  const alt = config.layout !== 'massa';
+  const station = layoutStationName(config);
   const texts = layoutTexts(config);
   const active = useMemo(() => resolveActive(massa), [massa]);
   const questions = active?.questions ?? [];
@@ -158,8 +160,8 @@ export function MassaApp() {
   const mainRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    document.title = `${texts.title} — ${multi ? MULTI_STATION_NAME : config.stationName}`;
-  }, [texts.title, multi, config.stationName]);
+    document.title = `${texts.title} — ${station}`;
+  }, [texts.title, station]);
 
   // Atualizações do aplicativo só são aplicadas na tela inicial, nunca no meio de uma participação.
   const updatePending = useRef(false);
@@ -275,9 +277,9 @@ export function MassaApp() {
         <ArrowLeft aria-hidden="true" className="h-[1.5rem] w-[1.5rem]" /> Voltar
       </button>
       <p className="min-w-0 text-center font-display text-[1.1rem] font-bold uppercase tracking-[0.14em]">{stepLabel}</p>
-      {multi ? (
+      {alt ? (
         <div className="flex shrink-0 items-center gap-[0.7rem]">
-          <MultiLogo size="sm" />
+          <HeroLogo config={config} size="sm" />
           <MassaBadge config={config} size="sm" />
         </div>
       ) : (
@@ -296,11 +298,11 @@ export function MassaApp() {
   const regulationOk = isWebUrl(config.consent.regulationUrl);
 
   return (
-    <div className="massa-root" data-layout={config.layout} style={multi ? undefined : massaThemeStyle(config)} onContextMenu={(e) => e.preventDefault()} onPointerDownCapture={secretTap} data-phase={phase}>
+    <div className="massa-root" data-layout={config.layout} style={massaThemeStyle(config)} onContextMenu={(e) => e.preventDefault()} onPointerDownCapture={secretTap} data-phase={phase}>
       {phase === 'start' && (
         <main ref={mainRef} className="massa-main items-center justify-center gap-[0.6rem] px-[2rem] py-[1.5rem] text-center landscape:flex-row landscape:gap-[3rem] landscape:text-left">
           <div className="massa-pop flex shrink-0 justify-center">
-            {multi ? <MultiLogo /> : <MassaLogo config={config} />}
+            <HeroLogo config={config} />
           </div>
           <div className="flex max-w-[34rem] flex-col items-center gap-[1.4rem] landscape:items-start">
             <h1 className="font-display text-[3.4rem] font-extrabold leading-[1.02] tracking-tight text-[color:var(--m-title)]">{texts.title}</h1>
@@ -313,7 +315,7 @@ export function MassaApp() {
                 Pesquisa indisponível no momento. No painel administrativo, escolha um evento ativo com uma pesquisa vinculada.
               </p>
             )}
-            {multi && (
+            {alt && (
               <div className="mt-[0.4rem] flex items-center gap-[0.9rem]" data-testid="massa-secondary">
                 <MassaBadge config={config} />
                 <span className="text-left text-[1.05rem] font-semibold leading-tight opacity-90">{config.stationName}</span>
@@ -449,15 +451,15 @@ export function MassaApp() {
         <main ref={mainRef} className="massa-main items-center justify-center gap-[1.4rem] px-[2rem] py-[2rem] text-center" aria-live="polite">
           <div className="relative">
             <Burst />
-            <div className="massa-pop flex h-[10rem] w-[10rem] items-center justify-center rounded-full bg-[color:var(--m-accent)] text-white shadow-[0_1rem_2.5rem_rgb(0_0_0/0.3)]">
+            <div className="massa-pop flex h-[10rem] w-[10rem] items-center justify-center rounded-full bg-[color:var(--m-accent)] text-[color:var(--m-on-accent)] shadow-[0_1rem_2.5rem_rgb(0_0_0/0.3)]">
               <PartyPopper aria-hidden="true" className="h-[5.5rem] w-[5.5rem]" strokeWidth={2.2} />
             </div>
           </div>
           <h1 className="font-display text-[3.2rem] font-extrabold leading-tight text-[color:var(--m-title)]">{config.thanksTitle}</h1>
           <p className="max-w-[32rem] text-[1.7rem] font-semibold leading-snug">{texts.thanksText}</p>
-          {multi ? (
+          {alt ? (
             <div className="flex items-center gap-[1rem]">
-              <MultiLogo size="sm" />
+              <HeroLogo config={config} size="sm" />
               <MassaBadge config={config} size="sm" />
             </div>
           ) : (

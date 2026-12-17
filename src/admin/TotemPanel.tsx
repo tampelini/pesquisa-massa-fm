@@ -5,7 +5,7 @@ import { readFileAsDataUrl } from '../services/files';
 import { DEFAULT_MASSA_COLORS, DEFAULT_MASSA_CONFIG, DEFAULT_MASSA_LOGO, MULTI_LOGO_HORIZONTAL } from '../core/defaults';
 import { saveMassaConfig, useMassa } from '../core/store';
 import { isWebUrl } from '../core/validation';
-import type { MassaColors, MassaConfig, MassaConsent, MassaCourse, MassaLayout } from '../core/types';
+import type { MassaColors, MassaConfig, MassaConsent, MassaCourse, MassaCustomLayout, MassaLayout } from '../core/types';
 
 const COLOR_LABELS: Record<keyof MassaColors, string> = {
   blue: 'Azul do "98.5" (seleção e detalhes)',
@@ -43,15 +43,16 @@ export function validateMassaConfig(c: MassaConfig): string[] {
   if (c.creditUrl.trim() && !isWebUrl(c.creditUrl)) errors.push('O link do logotipo da Faculdade deve começar com http:// ou https://.');
   if (c.idleSeconds < 15 || c.idleSeconds > 600) errors.push('Retorno por inatividade: entre 15 e 600 segundos.');
   if (c.thanksSeconds < 2 || c.thanksSeconds > 60) errors.push('Tela de agradecimento: entre 2 e 60 segundos.');
+  if (c.layout === 'custom' && !c.custom.logo) errors.push('Envie o logotipo da outra marca ou escolha outro layout.');
   return errors;
 }
 
-function LogoField({ label, hint, value, onChange, builtIn }: { label: string; hint: string; value: string; onChange: (v: string) => void; builtIn?: string }) {
+function LogoField({ label, hint, value, onChange, builtIn, background = '#f7a819' }: { label: string; hint: string; value: string; onChange: (v: string) => void; builtIn?: string; background?: string }) {
   const [error, setError] = useState('');
   return (
     <div className="grid gap-2 rounded-xl border border-primary/20 p-3">
       <span className="text-sm font-semibold">{label}</span>
-      <div className="flex min-h-[5rem] items-center justify-center rounded-lg bg-[#f7a819] p-3">
+      <div className="flex min-h-[5rem] items-center justify-center rounded-lg p-3" style={{ background }}>
         {value || builtIn ? (
           <img src={value || builtIn} alt={`Prévia: ${label}`} className="max-h-24 w-auto max-w-full object-contain" />
         ) : (
@@ -91,15 +92,22 @@ function LogoField({ label, hint, value, onChange, builtIn }: { label: string; h
   );
 }
 
-const LAYOUTS: { id: MassaLayout; name: string; hint: string; logo: string; background: string }[] = [
-  { id: 'massa', name: 'Massa FM (padrão)', hint: 'Massa FM Toledo 98.5 em destaque, nas cores da rádio.', logo: DEFAULT_MASSA_LOGO, background: '#f7a819' },
-  { id: 'multi', name: 'Multi FM', hint: 'Multi FM em destaque; a Massa FM aparece num selo pequeno.', logo: MULTI_LOGO_HORIZONTAL, background: '#02194B' },
+const LAYOUTS: { id: MassaLayout; name: string; hint: string }[] = [
+  { id: 'massa', name: 'Massa FM (padrão)', hint: 'Massa FM Toledo 98.5 em destaque, nas cores da rádio.' },
+  { id: 'multi', name: 'Multi FM', hint: 'Multi FM em destaque; a Massa FM aparece num selo pequeno.' },
+  { id: 'custom', name: 'Outra marca (enviar logotipo)', hint: 'Envie o logotipo e escolha as cores; a Massa FM aparece num selo pequeno.' },
 ];
+
+const CUSTOM_COLOR_LABELS = {
+  background: 'Cor de fundo das telas',
+  accent: 'Cor dos botões',
+  text: 'Cor dos textos sobre o fundo',
+} as const;
 
 export function TotemPanel() {
   const { config } = useMassa();
   const [c, setC] = useState<MassaConfig>(config);
-  const [status, setStatus] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [status, setStatus] = useState<{ tone: 'ok' | 'error'; text: string; at?: 'layout' } | null>(null);
   // A lista de cursos é editada como texto e convertida ao salvar.
   const [coursesText, setCoursesText] = useState(() => coursesToText(config.courses));
   useEffect(() => {
@@ -112,14 +120,21 @@ export function TotemPanel() {
     setC((prev) => ({ ...prev, [k]: v }));
   };
   const setConsent = (p: Partial<MassaConsent>) => set('consent', { ...c.consent, ...p });
+  const setCustom = (p: Partial<MassaCustomLayout>) => set('custom', { ...c.custom, ...p });
+  const preview =
+    c.layout === 'multi'
+      ? { name: 'Multi FM', logo: MULTI_LOGO_HORIZONTAL, background: '#02194B' }
+      : c.layout === 'custom'
+        ? { name: c.custom.name || 'Outra marca', logo: c.custom.logo, background: c.custom.background }
+        : { name: 'Massa FM', logo: c.logoMassa || DEFAULT_MASSA_LOGO, background: c.colors.yellow };
   const num = (v: string) => Math.max(0, Math.floor(Number(v) || 0));
   const consentChanged = c.consent.requiredText !== config.consent.requiredText || c.consent.optionalText !== config.consent.optionalText;
 
-  async function save() {
+  async function save(at?: 'layout') {
     const errs = validateMassaConfig({ ...c, courses: textToCourses(coursesText) });
-    if (errs.length) return setStatus({ tone: 'error', text: errs.join(' ') });
-    await saveMassaConfig({ ...c, title: c.title.trim(), creditUrl: c.creditUrl.trim(), stationUrl: c.stationUrl.trim(), coursesUrl: c.coursesUrl.trim(), courses: textToCourses(coursesText), consent: { ...c.consent, version: c.consent.version.trim(), privacyUrl: c.consent.privacyUrl.trim(), regulationUrl: c.consent.regulationUrl.trim() } });
-    setStatus({ tone: 'ok', text: 'Configurações da Pesquisa Massa FM salvas.' });
+    if (errs.length) return setStatus({ tone: 'error', text: errs.join(' '), at });
+    await saveMassaConfig({ ...c, custom: { ...c.custom, name: c.custom.name.trim() }, title: c.title.trim(), creditUrl: c.creditUrl.trim(), stationUrl: c.stationUrl.trim(), coursesUrl: c.coursesUrl.trim(), courses: textToCourses(coursesText), consent: { ...c.consent, version: c.consent.version.trim(), privacyUrl: c.consent.privacyUrl.trim(), regulationUrl: c.consent.regulationUrl.trim() } });
+    setStatus({ tone: 'ok', text: at ? 'Layout salvo. O totem já está com o novo visual.' : 'Configurações da Pesquisa Massa FM salvas.', at });
   }
 
   return (
@@ -132,32 +147,76 @@ export function TotemPanel() {
       }}
     >
       <Card title="Layout do totem">
-        <p className="-mt-2 mb-3 text-sm text-ink/80">Escolha o visual das telas da pesquisa. As perguntas, os participantes e o envio online são os mesmos nos dois.</p>
-        <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Layout do totem">
-          {LAYOUTS.map((l) => (
-            <label
-              key={l.id}
-              className={`flex cursor-pointer flex-col gap-3 rounded-xl border-2 p-3 ${c.layout === l.id ? 'border-primary bg-primary/10' : 'border-ink/15 bg-bg'}`}
-            >
-              <span className="flex h-28 items-center justify-center rounded-lg p-3" style={{ background: l.background }}>
-                <img src={l.logo} alt="" className="max-h-full max-w-full object-contain" />
-              </span>
-              <span className="flex items-start gap-3">
-                <input type="radio" name="layout" className="mt-1 !min-h-0 h-5 w-5 accent-[rgb(var(--c-primary))]" checked={c.layout === l.id} onChange={() => set('layout', l.id)} />
-                <span>
-                  <span className="block font-semibold">{l.name}</span>
-                  <span className="block text-sm text-ink/70">{l.hint}</span>
+        <p className="-mt-2 mb-3 text-sm text-ink/80">
+          Escolha o visual das telas da pesquisa, ou envie o logotipo de outra marca. As perguntas, os participantes e o envio online são os mesmos em
+          qualquer layout. A troca vale depois de salvar, no fim da página.
+        </p>
+        <div className="grid items-start gap-4 sm:grid-cols-2">
+          <Field label="Escolha o layout" hint={LAYOUTS.find((l) => l.id === c.layout)?.hint}>
+            <select value={c.layout} onChange={(e) => set('layout', e.target.value as MassaLayout)}>
+              {LAYOUTS.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <div className="grid gap-1">
+            <span className="text-sm font-semibold text-ink/85">Prévia</span>
+            <div className="flex h-32 items-center justify-center rounded-xl p-4" style={{ background: preview.background }} data-testid="layout-preview">
+              {preview.logo ? (
+                <img src={preview.logo} alt={`Prévia do layout ${preview.name}`} className="max-h-full max-w-full object-contain" />
+              ) : (
+                <span className="rounded-lg border border-dashed px-3 py-2 text-sm font-bold" style={{ color: c.custom.text, borderColor: c.custom.text }}>
+                  Envie o logotipo abaixo
                 </span>
-              </span>
-            </label>
-          ))}
+              )}
+            </div>
+          </div>
         </div>
-        {c.layout === 'multi' && (
+
+        {c.layout === 'custom' && (
+          <div className="mt-4 grid gap-4 rounded-xl border border-primary/20 p-4" data-testid="custom-layout">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Nome da marca" hint='Aparece no título: "Participe da Pesquisa ...".'>
+                <input type="text" maxLength={60} value={c.custom.name} onChange={(e) => setCustom({ name: e.target.value })} />
+              </Field>
+              <LogoField
+                label="Logotipo da outra marca"
+                hint="PNG, SVG, WebP ou JPG de até 1,5 MB. De preferência com fundo transparente."
+                value={c.custom.logo}
+                onChange={(v) => setCustom({ logo: v })}
+                background={c.custom.background}
+              />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-3">
+              {(Object.keys(CUSTOM_COLOR_LABELS) as (keyof typeof CUSTOM_COLOR_LABELS)[]).map((k) => (
+                <Field key={k} label={CUSTOM_COLOR_LABELS[k]}>
+                  <div className="flex items-center gap-2">
+                    <input type="color" value={c.custom[k]} aria-label={CUSTOM_COLOR_LABELS[k]} onChange={(e) => setCustom({ [k]: e.target.value })} />
+                    <code className="text-sm">{c.custom[k]}</code>
+                  </div>
+                </Field>
+              ))}
+            </div>
+          </div>
+        )}
+        {c.layout !== 'massa' && (
           <p className="mt-3 text-sm text-ink/70">
-            No layout Multi FM, o título e o agradecimento de fábrica que citam a Massa FM são trocados pelos da Multi. Se você editar esses textos
-            abaixo, vale o que estiver escrito. As cores e o logotipo enviado pelo painel valem para a Massa FM.
+            Neste layout, a Massa FM aparece num selo pequeno e o rodapé da Faculdade continua igual. O título e o agradecimento de fábrica, que citam a
+            Massa FM, são trocados; se você editar esses textos abaixo, vale o que estiver escrito.
           </p>
         )}
+        {status?.at === 'layout' && (
+          <div className="mt-3">
+            <Notice tone={status.tone}>{status.text}</Notice>
+          </div>
+        )}
+        <div className="mt-4">
+          <Btn tone="primary" onClick={() => void save('layout')}>
+            Aplicar layout
+          </Btn>
+        </div>
       </Card>
 
       <Card title="Totem">
@@ -289,7 +348,7 @@ export function TotemPanel() {
         <p className="mt-3 text-sm text-ink/60">Padrão lido do logotipo oficial da rádio. Ajuste pelos códigos do manual da marca, se houver.</p>
       </Card>
 
-      {status && <Notice tone={status.tone}>{status.text}</Notice>}
+      {status && !status.at && <Notice tone={status.tone}>{status.text}</Notice>}
       <div>
         <Btn tone="primary" type="submit">
           Salvar configurações da pesquisa

@@ -5,6 +5,7 @@ import { useIdle } from '../hooks/useIdle';
 import { downloadText, timestampForFile } from '../services/files';
 import { Btn, Card, Field, Notice } from '../admin/ui';
 import { Credits } from '../admin/AboutPanel';
+import { applyUpdate, onUpdateAvailable } from '../services/pwa';
 import {
   countToday, dashToCsv, DashError, deletePeriod, fetchDashboard, filterRows, totalsByDay, totalsByQuestion,
   type DashData, type DashFilter, type DashRow, type QuestionTotal,
@@ -21,6 +22,9 @@ function Gate({ url, onEnter }: { url: string; onEnter: (password: string, data:
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  // Versão nova do site pendente: entra aqui, antes da senha.
+  useEffect(() => onUpdateAvailable((available) => available && applyUpdate()), []);
 
   async function submit() {
     if (!password || busy) return;

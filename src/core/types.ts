@@ -76,10 +76,21 @@ export interface MassaColors {
 }
 
 /** Visual do totem: o padrão (Massa FM em destaque) ou o da Multi FM (Massa em segundo plano). */
-export type MassaLayout = 'massa' | 'multi';
+export type MassaLayout = 'massa' | 'multi' | 'custom';
+
+/** Layout de outra marca, montado no painel: logotipo enviado e três cores. */
+export interface MassaCustomLayout {
+  name: string;
+  /** Imagem enviada pelo painel (data URL). */
+  logo: string;
+  background: string;
+  accent: string;
+  text: string;
+}
 
 export interface MassaConfig {
   layout: MassaLayout;
+  custom: MassaCustomLayout;
   /** Evento em uso no totem (define também a pesquisa exibida). */
   activeEventId: string | null;
   stationName: string;

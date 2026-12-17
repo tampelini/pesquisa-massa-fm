@@ -4,8 +4,39 @@ import { isWebUrl } from '../core/validation';
 import { DEFAULT_MASSA_LOGO, FACULTY_LOGO, MULTI_LOGO, MULTI_LOGO_HORIZONTAL, MULTI_STATION_NAME } from '../core/defaults';
 import type { MassaConfig, MassaCourse } from '../core/types';
 
-/** Variáveis CSS com as cores da rádio (editáveis no painel). */
-export function massaThemeStyle(config: MassaConfig): CSSProperties {
+/** Luminância relativa (0 = preto, 1 = branco) de uma cor #rrggbb. */
+export function luminance(hex: string): number {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return 0;
+  const n = parseInt(m[1], 16);
+  const ch = (v: number) => {
+    const x = v / 255;
+    return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * ch((n >> 16) & 255) + 0.7152 * ch((n >> 8) & 255) + 0.0722 * ch(n & 255);
+}
+
+/** Texto legível sobre a cor dada: branco ou tinta escura, o que tiver mais contraste. */
+export const readableOn = (hex: string) => (luminance(hex) > 0.4 ? '#14183a' : '#ffffff');
+
+/** Variáveis CSS com as cores do layout em uso. */
+export function massaThemeStyle(config: MassaConfig): CSSProperties | undefined {
+  // Multi FM: cores fixas da marca aprovada (ficam no CSS).
+  if (config.layout === 'multi') return undefined;
+  if (config.layout === 'custom') {
+    const { background, accent, text } = config.custom;
+    return {
+      '--m-bg': background,
+      '--m-ink': text,
+      '--m-title': text,
+      '--m-accent': accent,
+      '--m-on-accent': readableOn(accent),
+      // Seleção e barra de progresso ficam sobre cartões brancos: cor clara demais vira tinta escura.
+      '--m-blue': luminance(accent) > 0.55 ? '#14183a' : accent,
+      '--m-navy': '#14183a',
+      '--m-confetti': text,
+    } as CSSProperties;
+  }
   return {
     '--m-blue': config.colors.blue,
     '--m-navy': config.colors.navy,
@@ -71,7 +102,28 @@ export function MultiLogo({ size = 'lg' }: { size?: 'sm' | 'lg' }) {
 }
 
 /**
- * A Massa FM no layout Multi FM: presença discreta, num selo pequeno com o logotipo
+ * Logotipo em destaque conforme o layout: Massa FM, Multi FM ou o da outra marca,
+ * enviado pelo painel e exibido como veio, sem distorção.
+ */
+export function HeroLogo({ config, size = 'lg' }: { config: MassaConfig; size?: 'sm' | 'lg' }) {
+  if (config.layout === 'multi') return <MultiLogo size={size} />;
+  if (config.layout !== 'custom') return <MassaLogo config={config} size={size} />;
+  const name = config.custom.name.trim();
+  if (!config.custom.logo) {
+    return <span className={`font-display font-extrabold text-[color:var(--m-title)] ${size === 'lg' ? 'text-[3rem]' : 'text-[1.4rem]'}`}>{name}</span>;
+  }
+  return (
+    <img
+      src={config.custom.logo}
+      alt={name || 'Logotipo'}
+      data-testid="custom-logo"
+      className={size === 'lg' ? 'max-h-[17rem] w-auto max-w-[min(24rem,100%)] object-contain landscape:max-w-[min(22rem,100%)]' : 'h-[2.8rem] w-auto max-w-[10rem] shrink-0 object-contain'}
+    />
+  );
+}
+
+/**
+ * A Massa FM nos layouts Multi FM e de outra marca: presença discreta, num selo pequeno com o logotipo
  * oficial (ou o enviado pelo painel). Com o site configurado, o selo leva a ele.
  */
 export function MassaBadge({ config, size = 'md' }: { config: MassaConfig; size?: 'sm' | 'md' }) {
