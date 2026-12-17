@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { RotateCcw, Trash2, Upload } from 'lucide-react';
 import { Btn, Card, Field, Notice } from './ui';
 import { readFileAsDataUrl } from '../services/files';
-import { DEFAULT_MASSA_COLORS, DEFAULT_MASSA_CONFIG, DEFAULT_MASSA_LOGO } from '../core/defaults';
+import { DEFAULT_MASSA_COLORS, DEFAULT_MASSA_CONFIG, DEFAULT_MASSA_LOGO, MULTI_LOGO_HORIZONTAL } from '../core/defaults';
 import { saveMassaConfig, useMassa } from '../core/store';
 import { isWebUrl } from '../core/validation';
-import type { MassaColors, MassaConfig, MassaConsent, MassaCourse } from '../core/types';
+import type { MassaColors, MassaConfig, MassaConsent, MassaCourse, MassaLayout } from '../core/types';
 
 const COLOR_LABELS: Record<keyof MassaColors, string> = {
   blue: 'Azul do "98.5" (seleção e detalhes)',
@@ -91,6 +91,11 @@ function LogoField({ label, hint, value, onChange, builtIn }: { label: string; h
   );
 }
 
+const LAYOUTS: { id: MassaLayout; name: string; hint: string; logo: string; background: string }[] = [
+  { id: 'massa', name: 'Massa FM (padrão)', hint: 'Massa FM Toledo 98.5 em destaque, nas cores da rádio.', logo: DEFAULT_MASSA_LOGO, background: '#f7a819' },
+  { id: 'multi', name: 'Multi FM', hint: 'Multi FM em destaque; a Massa FM aparece num selo pequeno.', logo: MULTI_LOGO_HORIZONTAL, background: '#02194B' },
+];
+
 export function TotemPanel() {
   const { config } = useMassa();
   const [c, setC] = useState<MassaConfig>(config);
@@ -126,6 +131,35 @@ export function TotemPanel() {
         void save();
       }}
     >
+      <Card title="Layout do totem">
+        <p className="-mt-2 mb-3 text-sm text-ink/80">Escolha o visual das telas da pesquisa. As perguntas, os participantes e o envio online são os mesmos nos dois.</p>
+        <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Layout do totem">
+          {LAYOUTS.map((l) => (
+            <label
+              key={l.id}
+              className={`flex cursor-pointer flex-col gap-3 rounded-xl border-2 p-3 ${c.layout === l.id ? 'border-primary bg-primary/10' : 'border-ink/15 bg-bg'}`}
+            >
+              <span className="flex h-28 items-center justify-center rounded-lg p-3" style={{ background: l.background }}>
+                <img src={l.logo} alt="" className="max-h-full max-w-full object-contain" />
+              </span>
+              <span className="flex items-start gap-3">
+                <input type="radio" name="layout" className="mt-1 !min-h-0 h-5 w-5 accent-[rgb(var(--c-primary))]" checked={c.layout === l.id} onChange={() => set('layout', l.id)} />
+                <span>
+                  <span className="block font-semibold">{l.name}</span>
+                  <span className="block text-sm text-ink/70">{l.hint}</span>
+                </span>
+              </span>
+            </label>
+          ))}
+        </div>
+        {c.layout === 'multi' && (
+          <p className="mt-3 text-sm text-ink/70">
+            No layout Multi FM, o título e o agradecimento de fábrica que citam a Massa FM são trocados pelos da Multi. Se você editar esses textos
+            abaixo, vale o que estiver escrito. As cores e o logotipo enviado pelo painel valem para a Massa FM.
+          </p>
+        )}
+      </Card>
+
       <Card title="Totem">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Retorno à tela inicial por inatividade (s)" hint="Limpa o preenchimento abandonado.">

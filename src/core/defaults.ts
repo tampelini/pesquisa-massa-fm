@@ -61,7 +61,15 @@ export const FACULTY_LOGO = './assets/logo-donaduzzi.png';
 /** Logotipo oficial enviado pela rádio, embutido no app (funciona offline). */
 export const DEFAULT_MASSA_LOGO = './assets/logo-massa-fm-toledo.png';
 
+/** Logotipos da Multi FM, recortados da marca aprovada (versões para fundo azul). */
+export const MULTI_LOGO = './assets/logo-multi-fm.png';
+export const MULTI_LOGO_HORIZONTAL = './assets/logo-multi-fm-horizontal.png';
+export const MULTI_STATION_NAME = 'Multi FM 103.5';
+/** Cores principais da marca Multi FM (Azul Multi, Laranja Energia e Sea White). */
+export const MULTI_COLORS = { navy: '#02194B', orange: '#FF4800', seaWhite: '#D7F2FA' } as const;
+
 export const DEFAULT_MASSA_CONFIG: MassaConfig = {
+  layout: 'massa',
   activeEventId: 'evento-padrao',
   stationName: 'Massa FM Toledo 98.5',
   stationUrl: 'https://massa.com.br/massa-fm-toledo/',
@@ -103,3 +111,15 @@ export const DEFAULT_MASSA_CONFIG: MassaConfig = {
   // Ligado de fábrica só se a planilha foi informada na geração do app; senão, configura-se no painel.
   sync: preconfiguredSync(import.meta.env),
 };
+
+/**
+ * Textos das telas conforme o layout. No layout Multi FM, os textos de fábrica que
+ * citam a Massa FM dão lugar aos da Multi; textos editados no painel valem sempre.
+ */
+export function layoutTexts(config: Pick<MassaConfig, 'layout' | 'title' | 'thanksText'>): { title: string; thanksText: string } {
+  if (config.layout !== 'multi') return { title: config.title, thanksText: config.thanksText };
+  return {
+    title: config.title === DEFAULT_MASSA_CONFIG.title ? 'Participe da Pesquisa Multi FM' : config.title,
+    thanksText: config.thanksText === DEFAULT_MASSA_CONFIG.thanksText ? 'A Multi é mais você!' : config.thanksText,
+  };
+}

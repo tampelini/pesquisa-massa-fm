@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import { openExternal } from '../services/externalLink';
 import { isWebUrl } from '../core/validation';
-import { DEFAULT_MASSA_LOGO, FACULTY_LOGO } from '../core/defaults';
+import { DEFAULT_MASSA_LOGO, FACULTY_LOGO, MULTI_LOGO, MULTI_LOGO_HORIZONTAL, MULTI_STATION_NAME } from '../core/defaults';
 import type { MassaConfig, MassaCourse } from '../core/types';
 
 /** Variáveis CSS com as cores da rádio (editáveis no painel). */
@@ -51,6 +51,52 @@ export function MassaLogo({ config, size = 'lg' }: { config: MassaConfig; size?:
         void openExternal(url);
       }}
       className="inline-flex rounded-xl transition-transform active:scale-95"
+    >
+      {img}
+    </a>
+  );
+}
+
+/**
+ * Logotipo da Multi FM (layout Multi FM): o empilhado em destaque na tela inicial e
+ * o horizontal no canto das demais telas. São os arquivos da marca aprovada, na
+ * versão para fundo azul, sem alteração de cor ou proporção.
+ */
+export function MultiLogo({ size = 'lg' }: { size?: 'sm' | 'lg' }) {
+  return size === 'lg' ? (
+    <img src={MULTI_LOGO} alt={MULTI_STATION_NAME} width={940} height={570} className="h-auto w-[24rem] max-w-full object-contain landscape:w-[22rem]" />
+  ) : (
+    <img src={MULTI_LOGO_HORIZONTAL} alt={MULTI_STATION_NAME} width={1048} height={402} className="h-[2.8rem] w-auto shrink-0 object-contain" />
+  );
+}
+
+/**
+ * A Massa FM no layout Multi FM: presença discreta, num selo pequeno com o logotipo
+ * oficial (ou o enviado pelo painel). Com o site configurado, o selo leva a ele.
+ */
+export function MassaBadge({ config, size = 'md' }: { config: MassaConfig; size?: 'sm' | 'md' }) {
+  const box = size === 'md' ? 'h-[4.6rem] w-[4.6rem]' : 'h-[max(3rem,48px)] w-[max(3rem,48px)]';
+  const img = (
+    <img
+      src={config.logoMassa || DEFAULT_MASSA_LOGO}
+      alt={config.stationName}
+      data-testid="massa-badge"
+      className={`${box} shrink-0 rounded-[0.9rem] object-contain ${config.logoMassa ? 'bg-white p-[0.25rem]' : ''}`}
+    />
+  );
+  const url = config.stationUrl.trim();
+  if (!isWebUrl(url)) return img;
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`${config.stationName}: visite o site da rádio (abre em outra aba)`}
+      onClick={(e) => {
+        e.preventDefault();
+        void openExternal(url);
+      }}
+      className="inline-flex shrink-0 rounded-[0.9rem] transition-transform active:scale-95"
     >
       {img}
     </a>

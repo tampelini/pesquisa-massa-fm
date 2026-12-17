@@ -39,6 +39,7 @@ export function mergeMassaConfig(saved: Partial<MassaConfig> | undefined): Massa
   return {
     ...base,
     ...defined,
+    layout: saved.layout === 'multi' ? 'multi' : 'massa',
     colors: { ...base.colors, ...(saved.colors ?? {}) },
     consent: { ...base.consent, ...(saved.consent ?? {}) },
     // Aparelho que nunca teve a planilha informada (endereço e senha vazios) recebe a pré-configuração

@@ -75,7 +75,11 @@ export interface MassaColors {
   red: string;
 }
 
+/** Visual do totem: o padrão (Massa FM em destaque) ou o da Multi FM (Massa em segundo plano). */
+export type MassaLayout = 'massa' | 'multi';
+
 export interface MassaConfig {
+  layout: MassaLayout;
   /** Evento em uso no totem (define também a pesquisa exibida). */
   activeEventId: string | null;
   stationName: string;
