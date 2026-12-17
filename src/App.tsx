@@ -5,6 +5,7 @@ import { useMassa } from './core/store';
 import { startBackgroundSync } from './core/sync';
 
 const AdminApp = lazy(() => import('./admin/AdminApp'));
+const DashboardApp = lazy(() => import('./dashboard/DashboardApp'));
 
 function useHashRoute(): string {
   const [hash, setHash] = useState(() => window.location.hash);
@@ -16,15 +17,16 @@ function useHashRoute(): string {
   return hash;
 }
 
-/** Duas rotas: o totem (padrão) e o painel administrativo em #/admin. */
+/** Três rotas: o totem (padrão), o painel administrativo em #/admin e o dashboard em #/dashboard. */
 function Router() {
   const { ready } = useMassa();
   const hash = useHashRoute();
   const isAdmin = hash.startsWith('#/admin');
+  const isDashboard = hash.startsWith('#/dashboard');
 
   useEffect(() => {
-    document.documentElement.classList.toggle('kiosk', !isAdmin);
-  }, [isAdmin]);
+    document.documentElement.classList.toggle('kiosk', !isAdmin && !isDashboard);
+  }, [isAdmin, isDashboard]);
 
   // A fila do envio online anda sozinha enquanto o app está aberto (totem ou painel).
   useEffect(() => (ready ? startBackgroundSync() : undefined), [ready]);
@@ -34,6 +36,13 @@ function Router() {
     return (
       <Suspense fallback={<div className="admin-root p-6">Carregando…</div>}>
         <AdminApp />
+      </Suspense>
+    );
+  }
+  if (isDashboard) {
+    return (
+      <Suspense fallback={<div className="admin-root p-6">Carregando…</div>}>
+        <DashboardApp />
       </Suspense>
     );
   }

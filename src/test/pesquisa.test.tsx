@@ -552,7 +552,7 @@ describe('painel administrativo', () => {
     await openAdmin();
     expect(screen.getByRole('heading', { name: 'Painel — Pesquisa Massa FM' })).toBeInTheDocument();
     const tabs = within(screen.getByRole('navigation', { name: 'Seções' })).getAllByRole('button').map((b) => b.textContent?.trim());
-    expect(tabs).toEqual(['Eventos', 'Pesquisas e perguntas', 'Totem, textos e consentimento', 'Participantes e resultados', 'Envio online', 'Segurança', 'Sobre o sistema']);
+    expect(tabs).toEqual(['Eventos', 'Pesquisas e perguntas', 'Totem, textos e consentimento', 'Participantes e resultados', 'Envio online', 'Dashboard', 'Segurança', 'Sobre o sistema']);
     expect(document.body.textContent).not.toMatch(/Cursos|Quiz|Estatísticas/);
   });
 

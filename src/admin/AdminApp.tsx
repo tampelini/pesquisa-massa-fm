@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CalendarDays, CloudUpload, Info, KeyRound, ListChecks, LogOut, MonitorSmartphone, Users } from 'lucide-react';
+import { BarChart3, CalendarDays, CloudUpload, Info, KeyRound, ListChecks, LogOut, MonitorSmartphone, Users } from 'lucide-react';
 import { useIdle } from '../hooks/useIdle';
 import { resolveActive, useMassa } from '../core/store';
 import { AdminGate } from './AdminGate';
@@ -8,6 +8,7 @@ import { SurveysPanel } from './SurveysPanel';
 import { TotemPanel } from './TotemPanel';
 import { ParticipantsPanel } from './ParticipantsPanel';
 import { SyncPanel } from './SyncPanel';
+import { DashboardPanel } from './DashboardPanel';
 import { SecurityTab } from './SecurityTab';
 import { AboutPanel } from './AboutPanel';
 import { Notice } from './ui';
@@ -18,6 +19,7 @@ const TABS = [
   { id: 'totem', label: 'Totem, textos e consentimento', Icon: MonitorSmartphone },
   { id: 'participants', label: 'Participantes e resultados', Icon: Users },
   { id: 'sync', label: 'Envio online', Icon: CloudUpload },
+  { id: 'dashboard', label: 'Dashboard', Icon: BarChart3 },
   { id: 'security', label: 'Segurança', Icon: KeyRound },
   { id: 'about', label: 'Sobre o sistema', Icon: Info },
 ] as const;
@@ -30,7 +32,8 @@ export function exitAdmin() {
 
 export default function AdminApp() {
   const massa = useMassa();
-  const [unlocked, setUnlocked] = useState(false);
+  // O PIN digitado fica só na memória desta sessão: serve para ligar a senha do dashboard a ele.
+  const [pin, setPin] = useState<string | null>(null);
   const [tab, setTab] = useState<TabId>('events');
   const active = resolveActive(massa);
 
@@ -42,7 +45,7 @@ export default function AdminApp() {
   // com o painel (e os telefones dos participantes) aberto para o público.
   useIdle(5 * 60 * 1000, exitAdmin, true);
 
-  if (!unlocked) return <AdminGate onUnlock={() => setUnlocked(true)} onCancel={exitAdmin} />;
+  if (pin === null) return <AdminGate onUnlock={setPin} onCancel={exitAdmin} />;
 
   return (
     <div className="admin-root bg-bg text-ink">
@@ -85,7 +88,8 @@ export default function AdminApp() {
         {tab === 'totem' && <TotemPanel />}
         {tab === 'participants' && <ParticipantsPanel />}
         {tab === 'sync' && <SyncPanel />}
-        {tab === 'security' && <SecurityTab />}
+        {tab === 'dashboard' && <DashboardPanel pin={pin} />}
+        {tab === 'security' && <SecurityTab pin={pin} onPinChange={setPin} />}
         {tab === 'about' && <AboutPanel />}
       </main>
     </div>

@@ -47,5 +47,7 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    // Os testes não dependem da planilha pré-configurada em .env.local.
+    env: { VITE_SYNC_URL: '', VITE_SYNC_TOKEN: '' },
   },
 });

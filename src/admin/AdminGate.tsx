@@ -8,7 +8,7 @@ const LOCKOUT_MS = 60_000;
 let failures = 0;
 let lockedUntil = 0;
 
-export function AdminGate({ onUnlock, onCancel }: { onUnlock: () => void; onCancel: () => void }) {
+export function AdminGate({ onUnlock, onCancel }: { onUnlock: (pin: string) => void; onCancel: () => void }) {
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [now, setNow] = useState(Date.now());
@@ -24,7 +24,7 @@ export function AdminGate({ onUnlock, onCancel }: { onUnlock: () => void; onCanc
     if (locked || !value) return;
     if (await verifyPin(value)) {
       failures = 0;
-      onUnlock();
+      onUnlock(value);
       return;
     }
     failures++;

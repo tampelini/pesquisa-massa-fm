@@ -1,12 +1,34 @@
 import { useEffect, useState } from 'react';
 import { DEFAULT_PIN, isDefaultPin, setPin } from '../services/pin';
 import { Btn, Card, Field, Notice } from './ui';
+import { getMassaConfig } from '../core/store';
+import { isSyncConfigured } from '../core/sync';
+import { DashError, setDashboardPassword } from '../core/dashboard';
 
-export function SecurityTab() {
+/** Leva o PIN novo para o dashboard (a senha dele mora na planilha). Devolve o que dizer ao usuário. */
+async function updateDashboard(oldPin: string, newPin: string): Promise<{ tone: 'ok' | 'warn'; text: string }> {
+  const sync = getMassaConfig().sync;
+  if (!isSyncConfigured(sync)) return { tone: 'ok', text: 'PIN alterado.' };
+  try {
+    await setDashboardPassword(sync, oldPin, newPin);
+    return { tone: 'ok', text: 'PIN alterado. O dashboard de resultados passa a abrir com o novo PIN.' };
+  } catch (err) {
+    if (err instanceof DashError && err.code === 'script_antigo') return { tone: 'ok', text: 'PIN alterado.' };
+    const why =
+      err instanceof DashError && err.code === 'senha'
+        ? 'o dashboard está com uma senha diferente da anterior'
+        : err instanceof DashError && err.code === 'rede'
+          ? 'sem internet'
+          : 'a planilha não aceitou a troca';
+    return { tone: 'warn', text: `PIN alterado neste aparelho, mas a senha do dashboard não mudou (${why}). Abra a seção Dashboard para acertar.` };
+  }
+}
+
+export function SecurityTab({ pin: sessionPin, onPinChange }: { pin: string; onPinChange: (pin: string) => void }) {
   const [isDefault, setIsDefault] = useState(false);
   const [pin, setPinValue] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ tone: 'ok' | 'error' | 'warn'; text: string } | null>(null);
 
   useEffect(() => {
     void isDefaultPin().then(setIsDefault);
@@ -16,10 +38,11 @@ export function SecurityTab() {
     if (pin !== confirm) return setMsg({ tone: 'error', text: 'Os PINs não coincidem.' });
     try {
       await setPin(pin);
+      onPinChange(pin);
       setIsDefault(false);
       setPinValue('');
       setConfirm('');
-      setMsg({ tone: 'ok', text: 'PIN alterado.' });
+      setMsg(await updateDashboard(sessionPin, pin));
     } catch (e) {
       setMsg({ tone: 'error', text: (e as Error).message });
     }

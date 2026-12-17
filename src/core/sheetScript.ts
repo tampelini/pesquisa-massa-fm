@@ -6,18 +6,118 @@
  * - Só aceita envios com a senha combinada (TOKEN).
  * - Cada participação tem um id: reenvios não duplicam linhas.
  * - As perguntas viram colunas; perguntas novas ganham colunas novas no fim.
+ * - O dashboard lê a planilha por aqui, com a senha do painel: ela é conferida
+ *   pelo script (no Google), nunca pelo navegador, e fica guardada só como hash.
  */
+export const SCRIPT_VERSION = 2;
+
 export function sheetScript(token: string): string {
   return `// Pesquisa Massa FM — recebe as participações do totem e grava nesta planilha.
 var TOKEN = ${JSON.stringify(token || 'TROQUE-ESTA-SENHA')};
+var VERSAO = ${SCRIPT_VERSION};
 var ABA = 'Participantes';
 var FIXAS = ['id', 'data_hora', 'evento', 'pesquisa', 'telefone', 'aceita_comunicacoes', 'versao_consentimento', 'totem', 'recebido_em'];
 
+var SENHA_PADRAO = '1234'; // PIN de fábrica do app: público, nunca serve para o dashboard
+var MAX_FALHAS = 5;         // senhas erradas seguidas antes de bloquear
+var BLOQUEIO_SEG = 900;     // 15 minutos
+
 function doPost(e) {
+  var dados;
+  try {
+    dados = JSON.parse(e.postData.contents);
+  } catch (erro) {
+    return resposta({ ok: false, erro: 'formato' });
+  }
+  try {
+    if (dados.acao === 'painel') return painel(dados);
+    if (dados.acao === 'definirSenha') return definirSenha(dados);
+    if (dados.acao === 'estado') return estado(dados);
+  } catch (erro) {
+    return resposta({ ok: false, erro: String(erro) });
+  }
+  return gravar(dados);
+}
+
+// ---- Dashboard: leitura protegida pela senha do painel ----
+
+function hashSenha(sal, senha) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, sal + senha, Utilities.Charset.UTF_8)
+    .map(function (b) { return ((b + 256) % 256).toString(16); }).join('-');
+}
+
+function temSenha() {
+  return !!PropertiesService.getScriptProperties().getProperty('PAINEL_HASH');
+}
+
+function senhaConfere(senha) {
+  var p = PropertiesService.getScriptProperties();
+  var hash = p.getProperty('PAINEL_HASH');
+  return !!hash && hashSenha(p.getProperty('PAINEL_SAL'), String(senha || '')) === hash;
+}
+
+function bloqueado() {
+  return Number(CacheService.getScriptCache().get('falhas') || 0) >= MAX_FALHAS;
+}
+
+function falhou() {
+  var c = CacheService.getScriptCache();
+  c.put('falhas', String(Number(c.get('falhas') || 0) + 1), BLOQUEIO_SEG);
+}
+
+function painel(dados) {
+  if (!temSenha()) return resposta({ ok: false, erro: 'sem_senha' });
+  if (bloqueado()) return resposta({ ok: false, erro: 'bloqueado' });
+  if (!senhaConfere(dados.senha)) {
+    falhou();
+    return resposta({ ok: false, erro: 'senha_painel' });
+  }
+  CacheService.getScriptCache().remove('falhas');
+  var aba = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ABA);
+  var valores = aba && aba.getLastRow() > 0 ? aba.getDataRange().getDisplayValues() : [FIXAS];
+  return resposta({ ok: true, cabecalho: valores[0], linhas: valores.slice(1) });
+}
+
+// Define ou troca a senha do dashboard. A primeira vez exige a senha de envio (TOKEN);
+// depois, só troca quem souber a senha atual.
+function definirSenha(dados) {
+  var nova = String(dados.nova || '');
+  if (!/^[0-9]{4,12}$/.test(nova)) return resposta({ ok: false, erro: 'formato' });
+  if (nova === SENHA_PADRAO) return resposta({ ok: false, erro: 'senha_padrao' });
+  if (bloqueado()) return resposta({ ok: false, erro: 'bloqueado' });
+  var existe = temSenha();
+  if (existe && senhaConfere(nova)) return resposta({ ok: true });
+  if (existe ? !senhaConfere(dados.atual) : dados.token !== TOKEN) {
+    falhou();
+    return resposta({ ok: false, erro: existe ? 'senha_painel' : 'senha' });
+  }
+  var sal = Utilities.getUuid();
+  var p = PropertiesService.getScriptProperties();
+  p.setProperty('PAINEL_SAL', sal);
+  p.setProperty('PAINEL_HASH', hashSenha(sal, nova));
+  return resposta({ ok: true });
+}
+
+function estado(dados) {
+  if (dados.token !== TOKEN) return resposta({ ok: false, erro: 'senha' });
+  return resposta({ ok: true, temSenha: temSenha(), versao: VERSAO });
+}
+
+// Esqueceu a senha do dashboard? Escolha esta função no editor e clique em Executar.
+// Depois, no painel do app, defina a senha de novo.
+function apagarSenhaDoPainel() {
+  var p = PropertiesService.getScriptProperties();
+  p.deleteProperty('PAINEL_HASH');
+  p.deleteProperty('PAINEL_SAL');
+  CacheService.getScriptCache().remove('falhas');
+}
+
+// ---- Totem: grava as participações ----
+
+function gravar(dados) {
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    var dados = JSON.parse(e.postData.contents);
     if (dados.token !== TOKEN) return resposta({ ok: false, erro: 'senha' });
 
     var planilha = SpreadsheetApp.getActiveSpreadsheet();
@@ -66,7 +166,7 @@ function doPost(e) {
 }
 
 function doGet() {
-  return resposta({ ok: true, app: 'Pesquisa Massa FM' });
+  return resposta({ ok: true, app: 'Pesquisa Massa FM', versao: VERSAO });
 }
 
 function resposta(obj) {

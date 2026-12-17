@@ -95,6 +95,26 @@ Pontos de atenção:
 - Se o script for alterado, é preciso criar uma **nova versão** da implantação (*Implantar → Gerenciar implantações →
   Editar → Nova versão*); o endereço continua o mesmo.
 
+## Dashboard de resultados
+
+Página para a equipe da rádio acompanhar as respostas de qualquer computador ou celular: `…/#/dashboard`
+(<https://tampelini.github.io/pesquisa-massa-fm/#/dashboard>). Mostra totais, participações por dia, um gráfico por
+pergunta e a lista de participantes, com busca (telefone, resposta, evento), filtros por evento, pesquisa e período, e
+download em CSV. Tocar numa barra do gráfico filtra a lista por aquela resposta. Atualiza sozinho a cada minuto.
+
+- Os dados vêm da planilha do envio online, pelo mesmo script. Sem envio online configurado não há dashboard.
+- A senha é o **PIN do painel administrativo**. Quem confere é o script, no Google: sem a senha certa nenhum dado sai
+  da planilha. Ela fica guardada lá só como hash, e o navegador a mantém apenas na memória da aba aberta.
+- Para ativar: no painel, troque o PIN padrão em *Segurança* (o novo PIN já vale para o dashboard) ou, se o PIN já foi
+  trocado, use *Dashboard → Usar o PIN deste painel no dashboard*. O PIN padrão (`1234`) nunca é aceito, porque é
+  público.
+- O PIN é guardado por aparelho, e o dashboard tem uma senha só. Use o mesmo PIN em todos os totens; ao trocar o PIN
+  num aparelho com internet, a senha do dashboard muda junto.
+- Cinco senhas erradas bloqueiam o dashboard por 15 minutos. Como o link é público, prefira um PIN de 6 dígitos ou mais.
+- Esqueceu a senha? No editor do Apps Script da planilha, execute a função `apagarSenhaDoPainel` e ative de novo.
+- Planilhas com o script anterior (só recebimento) precisam do script novo: copie em *Envio online*, cole no lugar do
+  antigo e publique uma nova versão da implantação.
+
 ## Dados pessoais (LGPD)
 
 O único dado pessoal coletado é o **telefone**, sempre com consentimento registrado. Cada participação guarda: data e
@@ -221,8 +241,9 @@ scripts/       verificação offline e geração de ícones
 
 ## Testes
 
-`npm test` roda 44 testes: máscara e validação de telefone, identidade e créditos (logotipos, links e faixa de cursos), fluxo completo
+`npm test` roda 59 testes: máscara e validação de telefone, identidade e créditos (logotipos, links e faixa de cursos), fluxo completo
 do participante, aceite obrigatório, telefone duplicado por evento, falha de gravação, inatividade, tipos de pergunta,
 filtros, totais, CSV, anonimização, PIN, as seções do painel e o envio online (fila, falta de internet, senha errada,
-reenvio sem duplicar). `npm run verify:offline` confere o pré-cache do Service
+reenvio sem duplicar) e o dashboard (o script da planilha roda de verdade sobre uma planilha simulada: senha, bloqueio,
+troca de PIN, leitura, busca, filtros e CSV). `npm run verify:offline` confere o pré-cache do Service
 Worker.
